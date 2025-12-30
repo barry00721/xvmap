@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>西南林业大学智慧校园电子地图</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: "Microsoft YaHei", sans-serif; }
+        body { background: #f5f7fa; color: #333; }
+        
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        
+        /* 顶部横幅 */
+        .header {
+            background: linear-gradient(135deg, #2e8b57, #4caf50);
+            color: white; padding: 20px; border-radius: 10px;
+            margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .header h1 { font-size: 24px; margin-bottom: 8px; }
+        .header .subtitle { font-size: 14px; opacity: 0.9; }
+        
+        /* 主内容区域 */
+        .main-content { display: flex; gap: 20px; }
+        
+        /* 地图区域 */
+        .map-area { flex: 1; position: relative; }
+        #map { width: 100%; height: 600px; border-radius: 8px; }
+        .map-search {
+            position: absolute; top: 15px; left: 15px; z-index: 100;
+            width: 300px; background: white; border-radius: 4px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .map-search input {
+            width: 100%; padding: 10px 15px; border: none;
+            border-radius: 4px; font-size: 14px; outline: none;
+        }
+        
+        /* 控制面板 */
+        .control-panel { width: 320px; }
+        .control-card { 
+            background: white; border-radius: 8px; padding: 20px;
+            margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .control-card h3 { 
+            color: #2e8b57; margin-bottom: 15px; 
+            padding-bottom: 8px; border-bottom: 2px solid #eee;
+        }
+        
+        /* 按钮组 */
+        .button-group { 
+            display: flex; gap: 10px; margin-bottom: 15px;
+        }
+        .control-btn {
+            padding: 10px 15px; border: none; border-radius: 4px;
+            background: #f0f0f0; color: #333; cursor: pointer;
+            transition: all 0.3s; flex: 1;
+        }
+        .control-btn:hover { background: #e0e0e0; }
+        .control-btn.active { background: #2e8b57; color: white; }
+        .control-btn.primary { background: #2e8b57; color: white; }
+        .control-btn.primary:hover { background: #3a9e67; }
+        
+        /* 切换按钮 */
+        .toggle-buttons {
+            display: flex; gap: 10px; margin-bottom: 15px;
+        }
+        .toggle-btn {
+            padding: 8px 12px; border: none; border-radius: 4px;
+            background: #f0f0f0; color: #333; cursor: pointer;
+            transition: all 0.3s; flex: 1;
+        }
+        .toggle-btn:hover { background: #e0e0e0; }
+        .toggle-btn.active { background: #2e8b57; color: white; }
+        
+        /* 下拉选择框 */
+        select {
+            width: 100%; padding: 8px; margin: 5px 0 15px 0;
+            border: 1px solid #ddd; border-radius: 4px;
+        }
+        
+        /* 地点列表 */
+        .location-list { max-height: 300px; overflow-y: auto; }
+        .location-item {
+            padding: 12px; margin: 8px 0; background: #f8f9fa;
+            border-radius: 6px; cursor: pointer; transition: all 0.3s;
+            border-left: 4px solid #2e8b57;
+        }
+        .location-item:hover { background: #e9f5e9; }
+        .location-item h4 { color: #2e8b57; margin-bottom: 6px; }
+        
+        .footer { margin-top: 20px; text-align: center; color: #666; font-size: 12px; }
+        
+        /* 移动端适配 */
+        @media (max-width: 1024px) {
+            .main-content { flex-direction: column; }
+            .control-panel, #map { width: 100%; }
+            .map-search { width: calc(100% - 30px); }
+        }
+    </style>
+    
+    <script>
+        window._AMapSecurityConfig = {
+            securityJsCode: "39a4e086f0d738549d5c3dc09dd26019"
+        };
+    </script>
+    <script src="https://webapi.amap.com/maps?v=2.0&key=0712f514bbdf881de7d9b57d16697e48&plugin=AMap.Driving,AMap.TileLayer.RoadNet,AMap.TileLayer.Traffic,AMap.PlaceSearch,AMap.MapType"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>西南林业大学智慧校园电子地图</h1>
+            <div class="subtitle">智能导航·空间分析·路径规划·校园信息服务</div>
+        </div>
+        
+        <div class="main-content">
+            <div class="map-area">
+                <div class="map-search">
+                    <input type="text" id="search-input" placeholder="搜索地点或建筑物...">
+                </div>
+                <div id="map"></div>
+            </div>
+            
+            <div class="control-panel">
+                <!-- 地图控制 -->
+                <div class="control-card">
+                    <h3>地图控制</h3>
+                    <div class="button-group">
+                        <button class="control-btn active" onclick="switchMap('normal')">标准图层</button>
+                        <button class="control-btn" onclick="switchMap('satellite')">卫星图</button>
+                    </div>
+                    
+                    <div class="toggle-buttons">
+                        <button class="toggle-btn" onclick="toggleRoadNet()">路网</button>
+                        <button class="toggle-btn" onclick="toggleTraffic()">路况</button>
+                    </div>
+                    
+                    <h4 style="margin-top: 20px; margin-bottom: 10px;">路径规划</h4>
+                    <label style="display: block; margin-bottom: 5px; font-size: 14px;">起点</label>
+                    <select id="start-select">
+                        <option value="">请选择起点</option>
+                    </select>
+                    <label style="display: block; margin-bottom: 5px; font-size: 14px;">终点</label>
+                    <select id="end-select">
+                        <option value="">请选择终点</option>
+                    </select>
+                    <button class="control-btn primary" onclick="planRoute()" style="width: 100%; margin-top: 10px;">路径规划</button>
+                    <button class="control-btn" onclick="resetView()" style="width: 100%; margin-top: 10px;">重置视图</button>
+                </div>
+                
+                <!-- 重要地点 -->
+                <div class="control-card">
+                    <h3>重要地点</h3>
+                    <div class="location-list" id="location-list"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="footer">西南林业大学 © 高德地图提供技术支持</div>
+    </div>
+    
+    <script>
+        // 全局变量
+        let map, markers = [], driving, routePolyline;
+        let roadNetLayer = null, trafficLayer = null;
+        let placeSearch;
+        let currentMapType = 'normal'; // 记录当前地图类型
+        
+        // 校园地点数据 - 根据图片显示，保留7个地点
+        const campusLocations = [
+            { id: 1, name: "1.第一教学楼", position: [102.75908122, 25.06044603], description: "主要教学楼，包含多个多媒体教室和实验室" },
+            { id: 2, name: "2.学生食堂", position: [102.75782, 25.062702], description: "校园主要餐饮中心，提供多种美食选择" },
+            { id: 3, name: "3.学生公寓A区", position: [102.75622, 25.063402], description: "本科生宿舍区，生活设施齐全" },
+            { id: 4, name: "4.体育馆", position: [102.762488707, 25.06195085], description: "综合性体育场馆，包含篮球场、羽毛球场、游泳馆等" },
+            { id: 5, name: "5.图书馆", position: [102.757090, 25.05695], description: "西南林业大学图书馆，馆藏丰富" },
+            { id: 6, name: "6.实验中心", position: [102.75682, 25.0599902], description: "科研实验中心，包含多个专业实验室" },
+            { id: 7, name: "7.校园东门", position: [102.76391720, 25.06284717], description: "校园东门" }
+        ];
+        
+        // 初始化地图
+        function initMap() {
+            // 创建地图实例
+            map = new AMap.Map('map', {
+                center: [102.75896, 25.0531],
+                zoom: 16,
+                resizeEnable: true,
+                viewMode: '2D',
+                mapStyle: 'amap://styles/normal'  // 初始使用标准地图
+            });
+            
+            // 添加地图类型控件
+            map.addControl(new AMap.MapType({
+                defaultType: 0, // 默认显示标准地图
+                showTraffic: false,
+                showRoad: false
+            }));
+            
+            // 初始化路径规划
+            driving = new AMap.Driving({
+                map: map,
+                policy: AMap.DrivingPolicy.LEAST_TIME,
+                hideMarkers: true
+            });
+            
+            // 初始化地点搜索
+            placeSearch = new AMap.PlaceSearch({
+                pageSize: 10,
+                pageIndex: 1,
+                city: '昆明'
+            });
+            
+            // 添加校园地点标记
+            addCampusMarkers();
+            // 初始化地点列表
+            initLocationList();
+            // 初始化选择框
+            initSelectOptions();
+            // 初始化搜索框
+            initSearch();
+        }
+        
+        // 添加校园地点标记
+        function addCampusMarkers() {
+            campusLocations.forEach((location, index) => {
+                // 创建自定义标记
+                const markerContent = document.createElement('div');
+                markerContent.style.cssText = `
+                    width: 32px; height: 32px; border-radius: 50%; 
+                    background: ${getMarkerColor(location.id)}; 
+                    color: white; font-weight: bold; font-size: 14px;
+                    display: flex; align-items: center; justify-content: center;
+                    border: 3px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+                    cursor: pointer;
+                `;
+                markerContent.innerHTML = location.id;
+                
+                const marker = new AMap.Marker({
+                    position: location.position,
+                    content: markerContent,
+                    title: location.name,
+                    offset: new AMap.Pixel(-16, -16)
+                });
+                
+                const infoWindow = new AMap.InfoWindow({
+                    content: `
+                        <div style="padding: 15px; max-width: 280px;">
+                            <h3 style="color:#2e8b57;margin:0 0 10px 0;font-size:16px">${location.name}</h3>
+                            <p style="margin:0 0 10px 0;font-size:14px">${location.description}</p>
+                            <button onclick="planToLocation(${location.id})" style="
+                                background: #2e8b57; color: white; border: none;
+                                padding: 5px 10px; border-radius: 3px; cursor: pointer;
+                                font-size: 12px;
+                            ">设为目的地</button>
+                        </div>`
+                });
+                
+                marker.on('click', () => {
+                    infoWindow.open(map, marker.getPosition());
+                });
+                
+                map.add(marker);
+                markers.push({marker, infoWindow});
+            });
+        }
+        
+        // 获取标记颜色
+        function getMarkerColor(id) {
+            const colors = ['#3498db', '#9b59b6', '#e67e22', '#1abc9c', '#34495e', '#f39c12', '#e74c3c'];
+            return colors[(id-1) % colors.length];
+        }
+        
+        // 初始化地点列表
+        function initLocationList() {
+            const locationList = document.getElementById('location-list');
+            locationList.innerHTML = '';
+            
+            campusLocations.forEach((location, index) => {
+                const locationItem = document.createElement('div');
+                locationItem.className = 'location-item';
+                locationItem.innerHTML = `
+                    <h4>${location.name}</h4>
+                    <p>${location.description}</p>
+                `;
+                
+                locationItem.addEventListener('click', () => {
+                    map.setCenter(location.position);
+                    map.setZoom(18);
+                    markers[index].infoWindow.open(map, location.position);
+                });
+                
+                locationList.appendChild(locationItem);
+            });
+        }
+        
+        // 初始化选择框
+        function initSelectOptions() {
+            const startSelect = document.getElementById('start-select');
+            const endSelect = document.getElementById('end-select');
+            
+            campusLocations.forEach((location) => {
+                const option = document.createElement('option');
+                option.value = location.id;
+                option.textContent = location.name;
+                
+                const option2 = option.cloneNode(true);
+                
+                startSelect.appendChild(option);
+                endSelect.appendChild(option2);
+            });
+        }
+        
+        // 初始化搜索框
+        function initSearch() {
+            const searchInput = document.getElementById('search-input');
+            
+            searchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    searchPlaces(searchInput.value);
+                }
+            });
+        }
+        
+        // 搜索地点
+        function searchPlaces(keyword) {
+            if (!keyword.trim()) return;
+            
+            placeSearch.search(keyword, (status, result) => {
+                if (status === 'complete' && result.info === 'OK') {
+                    const poiList = result.poiList.pois;
+                    if (poiList && poiList.length > 0) {
+                        const firstPoi = poiList[0];
+                        map.setCenter([firstPoi.location.lng, firstPoi.location.lat]);
+                        map.setZoom(16);
+                    }
+                }
+            });
+        }
+        
+        // 切换地图类型 - 修复卫星视图切换
+        function switchMap(type) {
+            const btns = document.querySelectorAll('.button-group .control-btn');
+            btns.forEach(btn => btn.classList.remove('active'));
+            
+            if (type === 'satellite') {
+                // 卫星地图
+                map.setMapStyle('amap://styles/satellite');
+                currentMapType = 'satellite';
+                event.target.classList.add('active');
+                
+                // 在卫星地图上自动添加路网
+                if (!roadNetLayer) {
+                    roadNetLayer = new AMap.TileLayer.RoadNet();
+                    map.add(roadNetLayer);
+                }
+            } else {
+                // 标准地图
+                map.setMapStyle('amap://styles/normal');
+                currentMapType = 'normal';
+                event.target.classList.add('active');
+            }
+        }
+        
+        // 切换路网显示
+        function toggleRoadNet() {
+            const btn = event.target;
+            btn.classList.toggle('active');
+            
+            if (roadNetLayer) {
+                map.remove(roadNetLayer);
+                roadNetLayer = null;
+            } else {
+                roadNetLayer = new AMap.TileLayer.RoadNet();
+                map.add(roadNetLayer);
+            }
+        }
+        
+        // 切换路况显示
+        function toggleTraffic() {
+            const btn = event.target;
+            btn.classList.toggle('active');
+            
+            if (trafficLayer) {
+                map.remove(trafficLayer);
+                trafficLayer = null;
+            } else {
+                trafficLayer = new AMap.TileLayer.Traffic();
+                map.add(trafficLayer);
+            }
+        }
+        
+        // 设为目的地
+        function planToLocation(locationId) {
+            document.getElementById('end-select').value = locationId;
+        }
+        
+        // 路径规划
+        function planRoute() {
+            const startId = document.getElementById('start-select').value;
+            const endId = document.getElementById('end-select').value;
+            
+            if (!startId || !endId) {
+                alert('请选择起点和终点');
+                return;
+            }
+            
+            if (startId === endId) {
+                alert('起点和终点不能相同');
+                return;
+            }
+            
+            const startLocation = campusLocations.find(loc => loc.id == startId);
+            const endLocation = campusLocations.find(loc => loc.id == endId);
+            
+            if (!startLocation || !endLocation) {
+                alert('地点选择错误');
+                return;
+            }
+            
+            // 清除之前的路径
+            if (routePolyline) {
+                map.remove(routePolyline);
+                routePolyline = null;
+            }
+            
+            // 进行路径规划
+            driving.search(startLocation.position, endLocation.position, (status, result) => {
+                if (status === 'complete') {
+                    if (result.routes && result.routes.length) {
+                        const route = result.routes[0];
+                        const path = route.paths[0];
+                        
+                        // 绘制路径
+                        const pathArray = [];
+                        path.steps.forEach(step => {
+                            pathArray.push(...step.path);
+                        });
+                        
+                        routePolyline = new AMap.Polyline({
+                            path: pathArray,
+                            strokeColor: "#2e8b57",
+                            strokeOpacity: 0.8,
+                            strokeWeight: 6,
+                            map: map
+                        });
+                        
+                        // 调整视图
+                        map.setFitView([routePolyline]);
+                    }
+                } else {
+                    alert('路径规划失败，请重试');
+                }
+            });
+        }
+        
+        // 重置视图
+        function resetView() {
+            // 重置地图
+            map.setCenter([102.75896, 25.0531]);
+            map.setZoom(16);
+            
+            // 根据当前地图类型重置地图样式
+            if (currentMapType === 'satellite') {
+                map.setMapStyle('amap://styles/satellite');
+            } else {
+                map.setMapStyle('amap://styles/normal');
+            }
+            
+            // 重置图层
+            if (roadNetLayer) {
+                map.remove(roadNetLayer);
+                roadNetLayer = null;
+                document.querySelectorAll('.toggle-buttons button')[0].classList.remove('active');
+            }
+            
+            if (trafficLayer) {
+                map.remove(trafficLayer);
+                trafficLayer = null;
+                document.querySelectorAll('.toggle-buttons button')[1].classList.remove('active');
+            }
+            
+            // 重置路径
+            if (routePolyline) {
+                map.remove(routePolyline);
+                routePolyline = null;
+            }
+            
+            // 重置选择框
+            document.getElementById('start-select').value = '';
+            document.getElementById('end-select').value = '';
+            
+            // 重置按钮状态
+            const btns = document.querySelectorAll('.button-group .control-btn');
+            btns.forEach((btn, index) => {
+                if (index === 0) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+            
+            // 关闭所有信息窗口
+            markers.forEach(marker => marker.infoWindow.close());
+        }
+        
+        // 页面加载完成
+        window.onload = initMap;
+    </script>
+</body>
+</html>
